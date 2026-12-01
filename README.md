@@ -129,6 +129,7 @@ Captured scenes are plain JSON (`[{"code": …, "value": …}]`) — you can edi
 | QR scan says “another data center” | Project → Overview → Edit → add Central Europe; switch the data-center dropdown (top right of Devices) and scan again. |
 | Aurora data points missing in *Data points* | Tuya project → Devices → your lamp → change control instruction mode to **DP Instruction**, then **↻ Refresh** in the panel. |
 | “Scene storage not bound” | Dashboard → Storage & Databases → KV → create `home-os-store`, then in `wrangler.toml` add `id = "<namespace id>"` under `[[kv_namespaces]]`. |
+| Linking page says “Not configured” | `OAUTH_CLIENT_SECRET` is missing — add it in Cloudflare as type **Secret** (same value as the Client secret in the Google console). |
 | Google: “Couldn’t reach home-os” | Open `/admin` — every ✓ must be green. Check Worker logs for `SYNC failed`. |
 | New scene not in Google | Say “Hey Google, sync my devices”. |
 | White tones look off | Adjust `COLOR_TEMP_MIN_K` / `COLOR_TEMP_MAX_K` in `wrangler.toml` to the lamp’s real range. |
