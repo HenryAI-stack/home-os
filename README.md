@@ -18,7 +18,7 @@ flowchart LR
 | Cloudflare Worker (free plan) | OAuth account linking, Google smart-home fulfillment, admin panel | €0 (100k requests/day) |
 | Workers KV (free plan) | Stores your Aurora/effect scenes | €0 |
 | Google Home Developer Console | Your private “[test] home-os” integration | €0, no billing account |
-| Tuya IoT Core (trial) | API access to your Tuya app devices | €0, **renew the free trial every ~6 months** |
+| Tuya IoT Core (trial) | API access to your Tuya app devices | €0, **extend the free trial regularly** (first time after ~1 month) |
 | GitHub | Source + CI | €0 |
 
 ---
@@ -115,7 +115,7 @@ Captured scenes are plain JSON (`[{"code": …, "value": …}]`) — you can edi
 
 ## Maintenance
 
-- **Tuya trial renewal (important):** IoT Core runs on a free trial. When it expires the admin panel shows a hint and Google stops controlling the lamp. Renew it for free: platform.tuya.com → Cloud → your project → **Service API → IoT Core → Extend Trial Period** (short form, usually approved within a day). Set a reminder every 5 months.
+- **Tuya trial renewal (important):** IoT Core runs on a free trial. When it expires the admin panel shows a hint and Google stops controlling the lamp. The first trial for new accounts lasts about **1 month**; extensions then usually last several months. Renew it for free: platform.tuya.com → Cloud → your project → **Service API → IoT Core** (shows the expiry date) → **Extend Trial Period** (short form, usually approved within a day). Set a reminder ~2 weeks before each expiry date.
 - **Revoke Google access:** change `OAUTH_CLIENT_SECRET` (update it in the Google console too) and relink.
 - **Logs:** Cloudflare dashboard → Worker → **Logs** (enabled via `[observability]`).
 
