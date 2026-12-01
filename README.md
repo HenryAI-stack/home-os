@@ -115,7 +115,7 @@ Captured scenes are plain JSON (`[{"code": …, "value": …}]`) — you can edi
 
 ## Maintenance
 
-- **Tuya trial renewal (important):** IoT Core runs on a free trial. When it expires the admin panel shows a hint and Google stops controlling the lamp. The first trial for new accounts lasts about **1 month**; extensions then usually last several months. Renew it for free: platform.tuya.com → Cloud → your project → **Service API → IoT Core** (shows the expiry date) → **Extend Trial Period** (short form, usually approved within a day). Set a reminder ~2 weeks before each expiry date.
+- **Tuya trial renewal (important):** IoT Core runs on a free trial. When it expires the admin panel shows a hint and Google stops controlling the lamp. The first trial for new accounts lasts about **1 month**; extensions then usually last several months. Renew it for free: platform.tuya.com → **Cloud → Cloud Services** (left menu; data-center dropdown top right = Central Europe) → **IoT Core → View Details** (shows the expiry date) → **Extend Trial Period** (short form, usually approved within a day). Set a reminder ~2 weeks before each expiry date.
 - **Revoke Google access:** change `OAUTH_CLIENT_SECRET` (update it in the Google console too) and relink.
 - **Logs:** Cloudflare dashboard → Worker → **Logs** (enabled via `[observability]`).
 
