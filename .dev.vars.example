@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `npm run dev` (never commit .dev.vars)
+TUYA_CLIENT_ID=your-tuya-access-id
+TUYA_CLIENT_SECRET=your-tuya-access-secret
+OAUTH_CLIENT_SECRET=make-up-a-long-random-string
+ADMIN_PASSWORD=choose-a-strong-password

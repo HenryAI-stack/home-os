@@ -1,0 +1,33 @@
+# Cloudflare Worker config for home-os.
+# Secrets (set in Cloudflare dashboard → Worker → Settings → Variables and Secrets, type "Secret"):
+#   TUYA_CLIENT_ID       Access ID of your Tuya cloud project
+#   TUYA_CLIENT_SECRET   Access Secret of your Tuya cloud project
+#   OAUTH_CLIENT_SECRET  long random string you invent; paste the same value into Google Home Developer Console
+#   ADMIN_PASSWORD       password for /admin and for the Google account-linking page
+
+name = "home-os"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[vars]
+# Tuya data center of your cloud project. Central Europe = https://openapi.tuyaeu.com
+# Western Europe = https://openapi-weaz.tuyaeu.com · America = https://openapi.tuyaus.com
+TUYA_ENDPOINT = "https://openapi.tuyaeu.com"
+# Must match "Client ID" in Google Home Developer Console → Account linking.
+OAUTH_CLIENT_ID = "google-home"
+# Optional: your Google Home project ID — then only that project can link.
+GOOGLE_PROJECT_ID = ""
+# Kelvin range of the lamp's white light (LSC Aurora: 2700–6500 K).
+COLOR_TEMP_MIN_K = "2700"
+COLOR_TEMP_MAX_K = "6500"
+# Optional: comma-separated Tuya device IDs to expose. Empty = all lights in your Tuya account.
+DEVICE_IDS = ""
+
+# Scene storage (Aurora & co.). Wrangler >= 4.45 creates this KV namespace automatically
+# on the first deploy. If your deploy complains, create a namespace in the dashboard and add: id = "<namespace id>"
+[[kv_namespaces]]
+binding = "STORE"

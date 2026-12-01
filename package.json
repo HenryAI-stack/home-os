@@ -1,0 +1,18 @@
+{
+  "name": "home-os",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Free Google Home bridge for Tuya / LSC Smart Connect lights on Cloudflare Workers",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "wrangler": "^4.45.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
