@@ -9,6 +9,8 @@ name = "home-os"
 main = "src/index.js"
 compatibility_date = "2025-11-01"
 workers_dev = true
+# Keep variables added in the Cloudflare dashboard when GitHub pushes redeploy the Worker.
+keep_vars = true
 
 [observability]
 enabled = true
