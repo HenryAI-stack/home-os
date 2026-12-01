@@ -223,6 +223,21 @@ function renderDevice(d, kelvin) {
   var rows = (d.status || []).map(function (s) {
     return el('tr', {}, [el('td', { class: 'mono', text: s.code }), el('td', { class: 'mono', text: typeof s.value === 'string' ? s.value : JSON.stringify(s.value) })]);
   });
+  var diag = el('textarea', { spellcheck: 'false', readonly: true, style: 'display:none;margin-top:8px' });
+  var diagBtn = el('button', {
+    class: 'small', text: 'Diagnostics (copy & paste to Claude)', onclick: function () {
+      diagBtn.disabled = true;
+      api('/devices/' + encodeURIComponent(d.id) + '/diagnostics').then(function (r) {
+        diag.value = JSON.stringify(r);
+        diag.style.display = 'block';
+        diag.focus(); diag.select();
+        if (navigator.clipboard) navigator.clipboard.writeText(diag.value).then(function () { toast('Copied — paste it into the chat'); }, function () { toast('Long-press the text box → Select all → Copy'); });
+        else toast('Long-press the text box → Select all → Copy');
+      }).catch(function (e) { toast(e.message, true); }).then(function () { diagBtn.disabled = false; });
+    }
+  });
+  kids.push(el('div', { class: 'btns', style: 'margin-top:12px' }, [diagBtn]));
+  kids.push(diag);
   var raw = el('textarea', { spellcheck: 'false', placeholder: '[{"code":"work_mode","value":"scene"}]' });
   kids.push(el('details', {}, [
     el('summary', { text: 'Data points & raw commands (' + (d.status || []).length + ')' }),

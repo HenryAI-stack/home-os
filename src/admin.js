@@ -50,9 +50,29 @@ export async function handleAdmin(request, env, path) {
   try {
     if (route === '/overview' && method === 'GET') return json(await overview(request, env, tuya, home, store));
 
-    let m = route.match(/^\/devices\/([^/]+)\/(control|raw|capture)$/);
+    let m = route.match(/^\/devices\/([^/]+)\/(control|raw|capture|diagnostics)$/);
     if (m) {
       const id = decodeURIComponent(m[1]);
+      if (m[2] === 'diagnostics' && method === 'GET') {
+        const d = await tuya.getDevice(id);
+        let spec = null;
+        let specError = null;
+        try {
+          spec = await tuya.getSpecification(id);
+        } catch (e) {
+          specError = e.message;
+        }
+        const strip = (list) => (list || []).map(({ code, type, values }) => ({ code, type, values }));
+        // Deliberately no local_key / ip / uid: safe to paste into a chat.
+        return json({
+          device: { id, name: d.name, category: d.category, product_name: d.product_name, online: d.online },
+          functions: strip(spec?.functions),
+          statusSpec: strip(spec?.status),
+          specError,
+          status: d.status || [],
+          profile: await home.getProfile(id, d.status),
+        });
+      }
       if (m[2] === 'capture' && method === 'GET') {
         const d = await tuya.getDevice(id);
         const profile = await home.getProfile(id, d.status);

@@ -267,3 +267,14 @@ test('Tuya errors surface with a helpful hint', async () => {
   assert.match(ov.tuyaError, /1004/);
   assert.match(ov.tuyaError, /TUYA_CLIENT_SECRET/);
 });
+
+test('diagnostics returns spec + status but never the local key', async () => {
+  const res = await call('/admin/api/devices/bf_aurora_1/diagnostics', { headers: adminHeaders() });
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  assert.doesNotMatch(text, /SECRET_LOCAL_KEY|local_key/);
+  const d = JSON.parse(text);
+  assert.equal(d.device.product_name, 'Smart Aurora Desk Lamp');
+  assert.ok(d.functions.some((f) => f.code === 'colour_data_v2' && f.type === 'Json'));
+  assert.ok(d.status.length > 0);
+});

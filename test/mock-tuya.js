@@ -15,6 +15,7 @@ export function makeLamp() {
     category: 'dj',
     product_name: 'Smart Aurora Desk Lamp',
     online: true,
+    local_key: 'SECRET_LOCAL_KEY',
     spec: {
       category: 'dj',
       functions: [
