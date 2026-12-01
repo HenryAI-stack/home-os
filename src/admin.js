@@ -50,9 +50,18 @@ export async function handleAdmin(request, env, path) {
   try {
     if (route === '/overview' && method === 'GET') return json(await overview(request, env, tuya, home, store));
 
-    let m = route.match(/^\/devices\/([^/]+)\/(control|raw|capture|diagnostics)$/);
+    let m = route.match(/^\/devices\/([^/]+)\/(control|raw|capture|diagnostics|status)$/);
     if (m) {
       const id = decodeURIComponent(m[1]);
+      if (m[2] === 'status' && method === 'GET') {
+        // Union of both status endpoints: some DPs only show up in one of them.
+        const [a, b] = await Promise.allSettled([tuya.getStatus(id), tuya.getDevice(id)]);
+        const merged = new Map();
+        for (const s of a.status === 'fulfilled' ? a.value || [] : []) merged.set(s.code, s.value);
+        for (const s of b.status === 'fulfilled' ? b.value?.status || [] : []) if (!merged.has(s.code)) merged.set(s.code, s.value);
+        if (!merged.size) throw a.reason || b.reason || new Error('No status');
+        return json({ t: Date.now(), status: [...merged].map(([code, value]) => ({ code, value })) });
+      }
       if (m[2] === 'diagnostics' && method === 'GET') {
         const d = await tuya.getDevice(id);
         let spec = null;

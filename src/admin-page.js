@@ -236,8 +236,44 @@ function renderDevice(d, kelvin) {
       }).catch(function (e) { toast(e.message, true); }).then(function () { diagBtn.disabled = false; });
     }
   });
-  kids.push(el('div', { class: 'btns', style: 'margin-top:12px' }, [diagBtn]));
+  // Change recorder: polls the lamp and lists every data point that changes.
+  var recLog = el('textarea', { spellcheck: 'false', readonly: true, style: 'display:none;margin-top:8px;min-height:180px' });
+  var recTimer = null, recPrev = null, recLines = [], recStart = 0;
+  function fmtVal(v) { var s = typeof v === 'string' ? v : JSON.stringify(v); return s.length > 160 ? s.slice(0, 160) + '…' : s; }
+  function recPoll() {
+    api('/devices/' + encodeURIComponent(d.id) + '/status').then(function (r) {
+      var now = {}, ts = new Date(r.t).toLocaleTimeString();
+      r.status.forEach(function (s) { now[s.code] = fmtVal(s.value); });
+      if (!recPrev) {
+        recLines.push('[' + ts + '] START ' + JSON.stringify(now));
+      } else {
+        Object.keys(now).forEach(function (k) {
+          if (recPrev[k] !== now[k]) recLines.push('[' + ts + '] ' + k + ': ' + recPrev[k] + ' → ' + now[k]);
+        });
+        Object.keys(recPrev).forEach(function (k) { if (!(k in now)) recLines.push('[' + ts + '] ' + k + ' disappeared'); });
+      }
+      recPrev = now;
+      recLog.value = recLines.join('\n');
+      recLog.scrollTop = recLog.scrollHeight;
+    }).catch(function (e) { recLines.push('error: ' + e.message); recLog.value = recLines.join('\n'); });
+    if (Date.now() - recStart > 180000) recStop();
+  }
+  function recStop() {
+    clearInterval(recTimer); recTimer = null; recBtn.textContent = '● Record changes';
+    recLines.push('STOP'); recLog.value = recLines.join('\n');
+  }
+  var recBtn = el('button', {
+    class: 'small', text: '● Record changes', onclick: function () {
+      if (recTimer) return recStop();
+      recPrev = null; recLines = []; recStart = Date.now();
+      recLog.style.display = 'block'; recBtn.textContent = '■ Stop recording';
+      recPoll(); recTimer = setInterval(recPoll, 2500);
+    }
+  });
+  var recCopy = el('button', { class: 'small', text: 'Copy log', onclick: function () { recLog.focus(); recLog.select(); copy(recLog.value); } });
+  kids.push(el('div', { class: 'btns', style: 'margin-top:12px' }, [diagBtn, recBtn, recCopy]));
   kids.push(diag);
+  kids.push(recLog);
   var raw = el('textarea', { spellcheck: 'false', placeholder: '[{"code":"work_mode","value":"scene"}]' });
   kids.push(el('details', {}, [
     el('summary', { text: 'Data points & raw commands (' + (d.status || []).length + ')' }),
