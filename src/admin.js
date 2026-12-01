@@ -63,7 +63,7 @@ export async function handleAdmin(request, env, path) {
         return json({ t: Date.now(), status: [...merged].map(([code, value]) => ({ code, value })) });
       }
       if (m[2] === 'diagnostics' && method === 'GET') {
-        const d = await tuya.getDevice(id);
+        const d = await home.getFullDevice(id);
         let spec = null;
         let specError = null;
         try {
@@ -83,7 +83,7 @@ export async function handleAdmin(request, env, path) {
         });
       }
       if (m[2] === 'capture' && method === 'GET') {
-        const d = await tuya.getDevice(id);
+        const d = await home.getFullDevice(id);
         const profile = await home.getProfile(id, d.status);
         return json({ deviceId: id, commands: captureCommands(profile, d.status) });
       }
@@ -149,11 +149,13 @@ async function overview(request, env, tuya, home, store) {
   let devices = [];
   let tuyaError = null;
   try {
+    const fresh = new URL(request.url).searchParams.has('fresh');
     const list = await tuya.listDevices();
     devices = await Promise.all(
       list.map(async (d) => {
         try {
-          const det = await tuya.getDevice(d.id);
+          if (fresh) await home.clearCache(d.id);
+          const det = await home.getFullDevice(d.id);
           const profile = await home.getProfile(d.id, det.status);
           return {
             id: d.id,
@@ -165,6 +167,13 @@ async function overview(request, env, tuya, home, store) {
             profile,
             google: profile.kind ? googleTraits(profile, env) : null,
             state: toGoogleState(profile, det.status, det.online, env),
+            zones: (profile.zones || []).map((z) => ({
+              id: d.id + '#' + z.zone,
+              label: z.label,
+              profile: z,
+              google: googleTraits(z, env),
+              state: toGoogleState(z, det.status, det.online, env),
+            })),
             status: det.status || [],
           };
         } catch (e) {

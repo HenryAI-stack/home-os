@@ -43,7 +43,7 @@ export async function deleteScene(store, id) {
 }
 
 // DPs that are timers, real-time streams or settings — never part of a "look".
-const EXCLUDE = /^(countdown|control_data|music_data|do_not_disturb|power_memory|remote_switch|cycle_timing|random_timing|switch_gradient|rhythm_mode|sleep_mode|wakeup_mode|lightpixel_number_set|light_length)/;
+const EXCLUDE = /^(countdown|control_data|music_data|local_music|do_not_disturb|power_memory|remote_switch|cycle_timing|random_timing|switch_gradient|rhythm_mode|sleep_mode|wakeup_mode|lightpixel_number_set|light_length)/;
 const EFFECT = /scene|dream|rgbic|segment|mix|effect|aurora|paint|light_mode|music|flash|breath/;
 
 /**
@@ -66,6 +66,14 @@ export function captureCommands(profile, statusList) {
     out.push({ code: profile.switchCode, value: true });
     used.add(profile.switchCode);
   }
+
+  if (profile.zones?.length) {
+    // Multi-zone lamp: a scene is the full look of all zones.
+    for (const z of profile.zones) add(z.switchCode);
+    for (const { code } of statusList || []) if (!EXCLUDE.test(code)) add(code);
+    return out;
+  }
+
   add(profile.modeCode);
   const mode = profile.modeCode ? sm.get(profile.modeCode) : null;
 

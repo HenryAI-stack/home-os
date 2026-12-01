@@ -9,6 +9,14 @@ const BRIGHT_CODES = ['bright_value_v2', 'bright_value', 'bright_value_1'];
 const TEMP_CODES = ['temp_value_v2', 'temp_value', 'temp_value_1'];
 const COLOUR_CODES = ['colour_data_v2', 'colour_data', 'colour_data_1'];
 
+// Multi-zone lamps (e.g. LSC Smart Aurora Desk Lamp in "DP Instruction" mode):
+// each zone has its own switch and becomes its own Google device.
+const ZONE_DEFS = [
+  { key: 'aurora', label: 'Aurora', switch: 'up_light', bright: 'up_bright' },
+  { key: 'ambient', label: 'Ambient', switch: 'mid_light', colour: true, colourModeSwitch: { code: 'mode_switch', value: 'colour' } },
+  { key: 'white', label: 'White', switch: 'down_light', white: true },
+];
+
 // Fallback ranges if the cloud spec does not provide them.
 const RANGE_DEFAULTS = {
   bright_value_v2: { min: 10, max: 1000 },
@@ -17,11 +25,7 @@ const RANGE_DEFAULTS = {
   temp_value_v2: { min: 0, max: 1000 },
   temp_value: { min: 0, max: 255 },
   temp_value_1: { min: 0, max: 255 },
-};
-const COLOUR_DEFAULTS = {
-  colour_data_v2: { hMax: 360, sMax: 1000, vMax: 1000 },
-  colour_data: { hMax: 360, sMax: 255, vMax: 255 },
-  colour_data_1: { hMax: 360, sMax: 255, vMax: 255 },
+  up_bright: { min: 10, max: 1000 },
 };
 
 export function parseJsonish(v) {
@@ -40,6 +44,47 @@ export function statusMap(statusList) {
   return m;
 }
 
+function hsvToRgb(h, s, v) {
+  const f = (n) => {
+    const k = (n + h / 60) % 6;
+    return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+  };
+  return [f(5), f(3), f(1)].map((x) => Math.round(x * 255));
+}
+
+/**
+ * Tuya colour values come in three shapes:
+ *  - JSON  {"h":0-360,"s":..,"v":..}          (standard instruction mode)
+ *  - hex12 "hhhhssssvvvv"  e.g. 00D203E803E8   (DP mode, h 0-360, s/v 0-1000)
+ *  - hex14 "rrggbb0hhhssvv"                    (old v1 DP format, s/v 0-255)
+ */
+export function parseColour(value) {
+  if (value && typeof value === 'object') return { h: Number(value.h), s: Number(value.s), v: Number(value.v), format: 'json' };
+  const str = typeof value === 'string' ? value.trim() : '';
+  if (/^[0-9a-f]{12}$/i.test(str)) {
+    return { h: parseInt(str.slice(0, 4), 16), s: parseInt(str.slice(4, 8), 16), v: parseInt(str.slice(8, 12), 16), format: 'hex12' };
+  }
+  if (/^[0-9a-f]{14}$/i.test(str)) {
+    return { h: parseInt(str.slice(6, 10), 16), s: parseInt(str.slice(10, 12), 16), v: parseInt(str.slice(12, 14), 16), format: 'hex14' };
+  }
+  const j = parseJsonish(str);
+  if (j && j.h !== undefined) return { h: Number(j.h), s: Number(j.s), v: Number(j.v), format: 'json' };
+  return null;
+}
+
+export function encodeColour({ h, s, v }, format) {
+  h = Math.round(h);
+  s = Math.round(s);
+  v = Math.round(v);
+  const hex = (n, w) => n.toString(16).toUpperCase().padStart(w, '0');
+  if (format === 'hex12') return hex(h, 4) + hex(s, 4) + hex(v, 4);
+  if (format === 'hex14') {
+    const [r, g, b] = hsvToRgb(h, s / 255, v / 255);
+    return hex(r, 2) + hex(g, 2) + hex(b, 2) + hex(h, 4) + hex(s, 2) + hex(v, 2);
+  }
+  return JSON.stringify({ h, s, v });
+}
+
 /**
  * Build a capability profile from a Tuya specification.
  * spec = { category, functions: [{code, type, values}], status: [...] }
@@ -48,8 +93,10 @@ export function statusMap(statusList) {
 export function buildProfile(spec, statusList = []) {
   const fns = new Map();
   for (const f of spec?.functions || []) fns.set(f.code, { ...f, values: parseJsonish(f.values) });
-  const statusCodes = new Set((statusList || []).map((s) => s.code));
-  const writable = fns.size ? fns : new Map([...statusCodes].map((c) => [c, { code: c, values: {} }]));
+  const sm = statusMap(statusList);
+  // In DP mode some DPs only appear in the status list; treat them as writable too.
+  const writable = new Map(fns);
+  for (const code of sm.keys()) if (!writable.has(code)) writable.set(code, { code, values: {} });
   const pick = (list) => list.find((c) => writable.has(c)) || null;
 
   const switchCode = pick(SWITCH_CODES);
@@ -60,7 +107,9 @@ export function buildProfile(spec, statusList = []) {
 
   const range = (code) => {
     const v = writable.get(code)?.values || {};
-    const d = RANGE_DEFAULTS[code] || { min: 0, max: 1000 };
+    let d = RANGE_DEFAULTS[code] || { min: 0, max: 1000 };
+    const cur = Number(sm.get(code));
+    if (Number.isFinite(cur) && cur > d.max) d = { min: d.min > 25 ? d.min : 10, max: 1000 }; // value proves a 0-1000 range
     const min = Number.isFinite(Number(v.min)) ? Number(v.min) : d.min;
     const max = Number.isFinite(Number(v.max)) && Number(v.max) > min ? Number(v.max) : d.max;
     return { code, min, max };
@@ -68,18 +117,54 @@ export function buildProfile(spec, statusList = []) {
 
   let colour = null;
   if (colourCode) {
-    const v = writable.get(colourCode)?.values || {};
-    const d = COLOUR_DEFAULTS[colourCode] || COLOUR_DEFAULTS.colour_data_v2;
+    const f = writable.get(colourCode);
+    const v = f?.values || {};
+    const current = parseColour(sm.get(colourCode));
+    const format = current?.format || (f?.type === 'Json' || colourCode.endsWith('_v2') ? 'json' : 'hex12');
+    const big = format === 'hex12' || colourCode.endsWith('_v2');
     colour = {
       code: colourCode,
-      hMax: Number(v.h?.max) || d.hMax,
-      sMax: Number(v.s?.max) || d.sMax,
-      vMax: Number(v.v?.max) || d.vMax,
+      format,
+      hMax: Number(v.h?.max) || 360,
+      sMax: Number(v.s?.max) || (big ? 1000 : 255),
+      vMax: Number(v.v?.max) || (big ? 1000 : 255),
     };
   }
 
   const modes = modeCode ? writable.get(modeCode)?.values?.range || [] : [];
-  const isLight = Boolean(brightCode || colourCode || tempCode || (switchCode && switchCode.startsWith('switch_led')));
+  const bright = brightCode ? range(brightCode) : null;
+  const temp = tempCode ? range(tempCode) : null;
+
+  // Zones
+  const zones = [];
+  for (const z of ZONE_DEFS) {
+    if (!writable.has(z.switch)) continue;
+    const zp = {
+      kind: 'light',
+      zone: z.key,
+      label: z.label,
+      switchCode: z.switch,
+      masterSwitch: switchCode,
+      modeCode: null,
+      modes: [],
+      bright: null,
+      temp: null,
+      colour: null,
+      colourModeSwitch: null,
+    };
+    if (z.bright && writable.has(z.bright)) zp.bright = range(z.bright);
+    if (z.white) {
+      zp.bright = bright;
+      zp.temp = temp;
+    }
+    if (z.colour && colour) {
+      zp.colour = colour;
+      if (z.colourModeSwitch && writable.has(z.colourModeSwitch.code)) zp.colourModeSwitch = z.colourModeSwitch;
+    }
+    zones.push(zp);
+  }
+
+  const isLight = Boolean(bright || colour || temp || zones.length || (switchCode && switchCode.startsWith('switch_led')));
   const kind = isLight ? 'light' : switchCode ? 'switch' : null;
 
   return {
@@ -88,9 +173,11 @@ export function buildProfile(spec, statusList = []) {
     switchCode,
     modeCode,
     modes,
-    bright: brightCode ? range(brightCode) : null,
-    temp: tempCode ? range(tempCode) : null,
-    colour,
+    // With zones, the main device is just the master power switch.
+    bright: zones.length ? null : bright,
+    temp: zones.length ? null : temp,
+    colour: zones.length ? null : colour,
+    zones,
     writableCodes: [...writable.keys()],
   };
 }
@@ -162,55 +249,40 @@ function currentMode(profile, sm) {
   return 'white';
 }
 
+function hsvState(profile, c) {
+  return {
+    spectrumHsv: {
+      hue: Number(c.h),
+      saturation: clamp(Number(c.s) / profile.colour.sMax, 0, 1),
+      value: clamp(Number(c.v) / profile.colour.vMax, 0, 1),
+    },
+  };
+}
+
 /** Google QUERY state from Tuya status. */
 export function toGoogleState(profile, statusList, online, env) {
   const sm = statusMap(statusList);
   const state = { online: Boolean(online) };
-  if (profile.switchCode) state.on = Boolean(sm.get(profile.switchCode));
+  if (profile.switchCode) {
+    const master = profile.masterSwitch ? sm.get(profile.masterSwitch) !== false : true;
+    state.on = Boolean(sm.get(profile.switchCode)) && master;
+  }
   if (profile.kind !== 'light') return state;
 
   const mode = currentMode(profile, sm);
-  const colourVal = profile.colour ? parseJsonish(sm.get(profile.colour.code)) : null;
+  const c = profile.colour ? parseColour(sm.get(profile.colour.code)) : null;
+  const colourPct = c ? clamp(Math.round((c.v / profile.colour.vMax) * 100), 1, 100) : null;
 
-  if (mode === 'colour' && colourVal && colourVal.v !== undefined) {
-    state.brightness = clamp(Math.round((Number(colourVal.v) / profile.colour.vMax) * 100), 1, 100);
-  } else if (profile.bright && sm.has(profile.bright.code)) {
-    state.brightness = clamp(rangeToPct(sm.get(profile.bright.code), profile.bright), 1, 100);
-  } else if (colourVal && colourVal.v !== undefined) {
-    state.brightness = clamp(Math.round((Number(colourVal.v) / profile.colour.vMax) * 100), 1, 100);
-  }
+  if (mode === 'colour' && c) state.brightness = colourPct;
+  else if (profile.bright && sm.has(profile.bright.code)) state.brightness = clamp(rangeToPct(sm.get(profile.bright.code), profile.bright), 1, 100);
+  else if (c) state.brightness = colourPct;
 
   if (profile.colour || profile.temp) {
-    if (mode !== 'white' && colourVal && colourVal.h !== undefined) {
-      state.color = {
-        spectrumHsv: {
-          hue: Number(colourVal.h),
-          saturation: clamp(Number(colourVal.s) / profile.colour.sMax, 0, 1),
-          value: clamp(Number(colourVal.v) / profile.colour.vMax, 0, 1),
-        },
-      };
-    } else if (profile.temp && sm.has(profile.temp.code)) {
-      state.color = { temperatureK: tuyaToKelvin(sm.get(profile.temp.code), profile.temp, env) };
-    } else if (colourVal && colourVal.h !== undefined) {
-      state.color = {
-        spectrumHsv: {
-          hue: Number(colourVal.h),
-          saturation: clamp(Number(colourVal.s) / profile.colour.sMax, 0, 1),
-          value: clamp(Number(colourVal.v) / profile.colour.vMax, 0, 1),
-        },
-      };
-    }
+    if (mode !== 'white' && c) state.color = hsvState(profile, c);
+    else if (profile.temp && sm.has(profile.temp.code)) state.color = { temperatureK: tuyaToKelvin(sm.get(profile.temp.code), profile.temp, env) };
+    else if (c) state.color = hsvState(profile, c);
   }
   return state;
-}
-
-function colourPayload(profile, hue, sat, valFraction) {
-  const c = profile.colour;
-  return JSON.stringify({
-    h: Math.round(clamp(hue, 0, c.hMax)),
-    s: Math.round(clamp(sat, 0, 1) * c.sMax),
-    v: Math.max(1, Math.round(clamp(valFraction, 0, 1) * c.vMax)),
-  });
 }
 
 export class UnsupportedCommand extends Error {
@@ -229,17 +301,35 @@ export function googleCommandToTuya(profile, command, params = {}, statusList = 
   const cmds = [];
   const states = {};
   const turnOn = () => {
+    if (profile.masterSwitch) cmds.push({ code: profile.masterSwitch, value: true });
     if (profile.switchCode) cmds.push({ code: profile.switchCode, value: true });
     states.on = true;
   };
   const current = toGoogleState(profile, statusList, true, env);
   const curBrightPct = current.brightness ?? 100;
 
+  const colourValue = (hue, satFraction, valFraction) => {
+    const col = profile.colour;
+    const fmt = parseColour(sm.get(col.code))?.format || col.format || 'json';
+    return encodeColour(
+      {
+        h: clamp(hue, 0, col.hMax),
+        s: clamp(satFraction, 0, 1) * col.sMax,
+        v: Math.max(1, clamp(valFraction, 0, 1) * col.vMax),
+      },
+      fmt
+    );
+  };
+  const currentColour = () => parseColour(sm.get(profile.colour.code)) || { h: 0, s: profile.colour.sMax, v: profile.colour.vMax };
+
   switch (command) {
     case 'action.devices.commands.OnOff': {
       if (!profile.switchCode) throw new UnsupportedCommand(command);
-      cmds.push({ code: profile.switchCode, value: Boolean(params.on) });
-      states.on = Boolean(params.on);
+      if (params.on) turnOn();
+      else {
+        cmds.push({ code: profile.switchCode, value: false });
+        states.on = false;
+      }
       break;
     }
 
@@ -259,20 +349,11 @@ export function googleCommandToTuya(profile, command, params = {}, statusList = 
       }
       turnOn();
       const mode = currentMode(profile, sm);
-      if (mode === 'colour' && profile.colour) {
-        const cv = parseJsonish(sm.get(profile.colour.code));
-        cmds.push({
-          code: profile.colour.code,
-          value: colourPayload(profile, Number(cv.h ?? 0), Number(cv.s ?? profile.colour.sMax) / profile.colour.sMax, pct / 100),
-        });
+      if (profile.colour && (mode === 'colour' || !profile.bright)) {
+        const cv = currentColour();
+        cmds.push({ code: profile.colour.code, value: colourValue(cv.h, cv.s / profile.colour.sMax, pct / 100) });
       } else if (profile.bright) {
         cmds.push({ code: profile.bright.code, value: pctToRange(pct, profile.bright) });
-      } else if (profile.colour) {
-        const cv = parseJsonish(sm.get(profile.colour.code));
-        cmds.push({
-          code: profile.colour.code,
-          value: colourPayload(profile, Number(cv.h ?? 0), Number(cv.s ?? profile.colour.sMax) / profile.colour.sMax, pct / 100),
-        });
       } else {
         throw new UnsupportedCommand(command);
       }
@@ -297,9 +378,10 @@ export function googleCommandToTuya(profile, command, params = {}, statusList = 
       if (!hsv || !profile.colour) throw new UnsupportedCommand(command);
       turnOn();
       if (profile.modeCode) cmds.push({ code: profile.modeCode, value: 'colour' });
+      if (profile.colourModeSwitch) cmds.push({ ...profile.colourModeSwitch });
       // Keep the current brightness: Google usually sends value=1 for "set to red".
       const val = curBrightPct / 100;
-      cmds.push({ code: profile.colour.code, value: colourPayload(profile, Number(hsv.hue), Number(hsv.saturation ?? 1), val) });
+      cmds.push({ code: profile.colour.code, value: colourValue(Number(hsv.hue), Number(hsv.saturation ?? 1), val) });
       states.color = { spectrumHsv: { hue: Number(hsv.hue), saturation: Number(hsv.saturation ?? 1), value: val } };
       break;
     }

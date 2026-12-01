@@ -108,3 +108,50 @@ export function createKV() {
     _map: m,
   };
 }
+
+// LSC Smart Aurora Desk Lamp in "DP Instruction" mode (data points as reported by the real lamp).
+export function makeAuroraLamp() {
+  return {
+    id: 'bfce_aurora_dp',
+    name: 'Tischlampe',
+    category: 'dd',
+    product_name: 'smart table lamp',
+    online: true,
+    spec: {
+      category: 'dd',
+      functions: [
+        { code: 'switch_led', type: 'Boolean', values: '{}' },
+        { code: 'work_mode', type: 'Enum', values: '{"range":["white","colour","scene","music"]}' },
+        { code: 'bright_value', type: 'Integer', values: '{"unit":"","min":10,"max":1000,"scale":0,"step":1}' },
+        { code: 'temp_value', type: 'Integer', values: '{"unit":"","min":0,"max":1000,"scale":0,"step":1}' },
+        { code: 'colour_data', type: 'String', values: '{"maxlen":255}' },
+        { code: 'countdown', type: 'Integer', values: '{"unit":"s","min":0,"max":86400,"scale":0,"step":1}' },
+        { code: 'up_light', type: 'Boolean', values: '{}' },
+        { code: 'mid_light', type: 'Boolean', values: '{}' },
+        { code: 'down_light', type: 'Boolean', values: '{}' },
+        { code: 'up_light_mode', type: 'Enum', values: '{"range":["1","2","3","4","5","6","7","8"]}' },
+        { code: 'local_music', type: 'Raw', values: '{}' },
+        { code: 'mode_switch', type: 'Enum', values: '{"range":["colour","ambient"]}' },
+        { code: 'up_bright', type: 'Integer', values: '{"unit":"","min":10,"max":1000,"scale":0,"step":1}' },
+      ],
+    },
+    status: [
+      { code: 'switch_led', value: true },
+      { code: 'work_mode', value: 'colour' },
+      { code: 'bright_value', value: 1000 },
+      { code: 'temp_value', value: 421 },
+      { code: 'colour_data', value: '000003e803e8' },
+      { code: 'countdown', value: 0 },
+      { code: 'up_light', value: true },
+      { code: 'mid_light', value: true },
+      { code: 'down_light', value: true },
+      { code: 'up_light_mode', value: '6' },
+      { code: 'local_music', value: 'AQEyMjIyMjI=' },
+      { code: 'mode_switch', value: 'colour' },
+      { code: 'music_mode', value: 5 },
+      { code: 'music_speed', value: 68 },
+      { code: 'countdown_time', value: 0 },
+      { code: 'up_bright', value: 1000 },
+    ],
+  };
+}

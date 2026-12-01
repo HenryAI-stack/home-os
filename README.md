@@ -89,6 +89,19 @@ Open `https://home-os.<your-subdomain>.workers.dev/admin` (any username + your `
 
 Google Home app → **Devices → + Add → Works with Google Home** → search **“[test] home-os”** → enter your admin password → **Link account**. The lamp appears with the name from the Tuya app. Assign it to a room.
 
+## Three zones: Aurora, Ambient, White
+
+The LSC Aurora lamp has three independently switchable parts. To control them, set the lamp to **DP Instruction** mode in the Tuya project (Devices → pencil icon on the product → *DP Instruction*), then tap **↻ Refresh** in the admin panel. home-os then creates four Google devices:
+
+| Google device | Tuya data points | Voice examples |
+|---|---|---|
+| Tischlampe | `switch_led` (master power) | “Turn off Tischlampe” |
+| Tischlampe Aurora | `up_light`, `up_bright` | “Turn on Tischlampe Aurora”, “Dim Tischlampe Aurora to 40 %” |
+| Tischlampe Ambient | `mid_light`, `colour_data`, `mode_switch` | “Set Tischlampe Ambient to blue” |
+| Tischlampe White | `down_light`, `bright_value`, `temp_value` | “Make Tischlampe White warm white” |
+
+Rename them in the Google Home app if you like (e.g. “Aurora”, “Ambient light”, “Reading light”).
+
 ## 6. Aurora & other effects by voice
 
 Google has no “effect” command for lights, so effects become **scenes**:

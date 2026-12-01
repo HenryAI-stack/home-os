@@ -6,7 +6,15 @@ import { listScenes } from './scenes.js';
 const profileCache = new Map(); // deviceId -> { profile, exp }
 const PROFILE_TTL_MS = 6 * 3600 * 1000;
 const SPEC_KV_TTL_S = 24 * 3600;
+const SPEC_KEY = (id) => 'spec:v2:' + id; // v2: bumped when DP-instruction mode support was added
 export const SCENE_PREFIX = 'scene:';
+export const ZONE_SEP = '#';
+
+/** "bfce…#ambient" → ["bfce…", "ambient"] */
+export function splitId(id) {
+  const i = id.indexOf(ZONE_SEP);
+  return i === -1 ? [id, null] : [id.slice(0, i), id.slice(i + 1)];
+}
 
 export class DeviceError extends Error {
   constructor(message, googleErrorCode = 'hardError') {
@@ -29,6 +37,11 @@ export function mergeCommands(commands) {
   return [...m].map(([code, value]) => ({ code, value }));
 }
 
+function pickProfile(profile, zone) {
+  if (!zone) return profile;
+  return (profile.zones || []).find((z) => z.zone === zone) || null;
+}
+
 export function createHome(env, tuya, store) {
   const allowList = String(env.DEVICE_IDS || '')
     .split(',')
@@ -36,25 +49,40 @@ export function createHome(env, tuya, store) {
     .filter(Boolean);
   const isAllowed = (id) => !allowList.length || allowList.includes(id);
 
+  /** Device details + the union of both status endpoints (DP mode exposes some DPs in only one). */
+  async function getFullDevice(id) {
+    const [a, b] = await Promise.allSettled([tuya.getDevice(id), tuya.getStatus(id)]);
+    if (a.status !== 'fulfilled') throw a.reason;
+    const d = a.value || {};
+    const merged = new Map((d.status || []).map((x) => [x.code, x.value]));
+    if (b.status === 'fulfilled') for (const x of b.value || []) if (!merged.has(x.code)) merged.set(x.code, x.value);
+    return { ...d, status: [...merged].map(([code, value]) => ({ code, value })) };
+  }
+
+  async function clearCache(id) {
+    profileCache.delete(id);
+    if (store) await store.delete(SPEC_KEY(id)).catch(() => {});
+  }
+
   async function getProfile(id, statusList) {
     const cached = profileCache.get(id);
     if (cached && cached.exp > Date.now()) return cached.profile;
     let spec = null;
     if (store) {
-      const raw = await store.get('spec:' + id).catch(() => null);
+      const raw = await store.get(SPEC_KEY(id)).catch(() => null);
       if (raw) spec = JSON.parse(raw);
     }
     if (!spec) {
       try {
         spec = await tuya.getSpecification(id);
         if (store && spec?.functions?.length) {
-          await store.put('spec:' + id, JSON.stringify(spec), { expirationTtl: SPEC_KV_TTL_S }).catch(() => {});
+          await store.put(SPEC_KEY(id), JSON.stringify(spec), { expirationTtl: SPEC_KV_TTL_S }).catch(() => {});
         }
       } catch (e) {
         console.warn(`specification for ${id} unavailable: ${e.message}`);
       }
     }
-    if (!spec?.functions?.length && !statusList) statusList = await tuya.getStatus(id);
+    if (!statusList) statusList = (await getFullDevice(id)).status;
     const profile = buildProfile(spec, statusList);
     profileCache.set(id, { profile, exp: Date.now() + (spec?.functions?.length ? PROFILE_TTL_MS : 60_000) });
     return profile;
@@ -77,16 +105,20 @@ export function createHome(env, tuya, store) {
           return null;
         }
         if (!profile.kind) return null;
-        const g = googleTraits(profile, env);
-        return {
-          id: d.id,
-          type: g.type,
-          traits: g.traits,
-          name: { name: d.name || 'Tuya light', defaultNames: [d.product_name || d.name || 'Tuya light'] },
-          willReportState: false,
-          attributes: g.attributes,
-          deviceInfo: { manufacturer: 'Tuya', model: d.product_name || d.category || 'Tuya device' },
+        const name = d.name || 'Tuya light';
+        const entry = (id, p, label) => {
+          const g = googleTraits(p, env);
+          return {
+            id,
+            type: g.type,
+            traits: g.traits,
+            name: { name: label, defaultNames: [d.product_name || name] },
+            willReportState: false,
+            attributes: g.attributes,
+            deviceInfo: { manufacturer: 'Tuya', model: d.product_name || d.category || 'Tuya device' },
+          };
         };
+        return [entry(d.id, profile, name), ...(profile.zones || []).map((z) => entry(d.id + ZONE_SEP + z.zone, z, `${name} ${z.label}`))];
       })
     );
     const sceneEntries = scenes.map((s) => ({
@@ -97,16 +129,18 @@ export function createHome(env, tuya, store) {
       willReportState: false,
       attributes: { sceneReversible: false },
     }));
-    return [...entries.filter(Boolean), ...sceneEntries];
+    return [...entries.filter(Boolean).flat(), ...sceneEntries];
   }
 
   async function queryDevice(id) {
     if (id.startsWith(SCENE_PREFIX)) return { online: true, status: 'SUCCESS' };
-    if (!isAllowed(id)) return { online: false, status: 'ERROR', errorCode: 'deviceNotFound' };
+    const [baseId, zone] = splitId(id);
+    if (!isAllowed(baseId)) return { online: false, status: 'ERROR', errorCode: 'deviceNotFound' };
     try {
-      const d = await tuya.getDevice(id);
-      const profile = await getProfile(id, d.status);
-      return { ...toGoogleState(profile, d.status, d.online, env), status: 'SUCCESS' };
+      const d = await getFullDevice(baseId);
+      const p = pickProfile(await getProfile(baseId, d.status), zone);
+      if (!p) return { online: false, status: 'ERROR', errorCode: 'deviceNotFound' };
+      return { ...toGoogleState(p, d.status, d.online, env), status: 'SUCCESS' };
     } catch (e) {
       console.error(`QUERY ${id} failed: ${e.message}`);
       return { online: false, status: 'ERROR', errorCode: 'hardError' };
@@ -131,10 +165,12 @@ export function createHome(env, tuya, store) {
       }
       return { online: true };
     }
-    if (!isAllowed(id)) throw new DeviceError('Device not exposed', 'deviceNotFound');
-    const d = await tuya.getDevice(id);
+    const [baseId, zone] = splitId(id);
+    if (!isAllowed(baseId)) throw new DeviceError('Device not exposed', 'deviceNotFound');
+    const d = await getFullDevice(baseId);
     if (!d.online) throw new DeviceError('Device offline', 'deviceOffline');
-    const profile = await getProfile(id, d.status);
+    const profile = pickProfile(await getProfile(baseId, d.status), zone);
+    if (!profile) throw new DeviceError(`Unknown zone ${zone}`, 'deviceNotFound');
     let status = d.status || [];
     const all = [];
     const states = { online: true };
@@ -145,7 +181,7 @@ export function createHome(env, tuya, store) {
       status = applyCommands(status, r.commands);
     }
     const commands = mergeCommands(all);
-    if (commands.length) await tuya.sendCommands(id, commands);
+    if (commands.length) await tuya.sendCommands(baseId, commands);
     return states;
   }
 
@@ -153,6 +189,8 @@ export function createHome(env, tuya, store) {
     agentUserId: env.AGENT_USER_ID || 'home-os-owner',
     isAllowed,
     getProfile,
+    getFullDevice,
+    clearCache,
     listDevices,
     syncDevices,
     queryDevice,

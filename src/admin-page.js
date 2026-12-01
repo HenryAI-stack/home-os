@@ -182,43 +182,61 @@ function control(id, body) {
     .catch(function (e) { toast(e.message, true); });
 }
 
+function toggle(id, on) {
+  var inp = el('input', { type: 'checkbox' });
+  inp.checked = !!on;
+  inp.addEventListener('change', function () { control(id, { on: inp.checked }); });
+  return el('label', { class: 'switch' }, [inp, el('span', { class: 'slider' })]);
+}
+
+function sliders(id, p, st, kelvin) {
+  var out = [];
+  if (p.bright || p.colour) {
+    var br = el('input', { type: 'range', min: 1, max: 100, value: st.brightness || 100 });
+    br.addEventListener('change', function () { control(id, { brightness: Number(br.value) }); });
+    out.push(el('div', { class: 'ctrl' }, [el('label', { text: 'Brightness' }), br]));
+  }
+  if (p.colour) {
+    var hsv = st.color && st.color.spectrumHsv;
+    var col = el('input', { type: 'color', value: hsv ? hsvToHex(hsv.hue, hsv.saturation) : '#ff8800' });
+    col.addEventListener('change', function () { control(id, { hsv: hexToHsv(col.value) }); });
+    out.push(el('div', { class: 'ctrl' }, [el('label', { text: 'Colour' }), el('div', {}, [col])]));
+  }
+  if (p.temp) {
+    var kv = (st.color && st.color.temperatureK) || Math.round((kelvin.minK + kelvin.maxK) / 2);
+    var kl = el('input', { type: 'range', class: 'kelvin', min: kelvin.minK, max: kelvin.maxK, step: 100, value: kv });
+    kl.addEventListener('change', function () { control(id, { kelvin: Number(kl.value) }); });
+    out.push(el('div', { class: 'ctrl' }, [el('label', { text: 'White (K)' }), kl]));
+  }
+  return out;
+}
+
 function renderDevice(d, kelvin) {
   var p = d.profile || {}, st = d.state || {}, kids = [];
   kids.push(el('div', { class: 'dhead' }, [
     el('div', {}, [
       el('div', { class: 'dname' }, [el('span', { class: 'dot' + (d.online ? ' on' : '') }), d.name || d.id]),
-      el('div', { class: 'dmeta', text: [d.product, d.category].filter(Boolean).join(' · ') })
+      el('div', { class: 'dmeta', text: [d.product, d.category, (d.zones && d.zones.length) ? 'master power' : ''].filter(Boolean).join(' · ') })
     ]),
-    p.switchCode ? (function () {
-      var inp = el('input', { type: 'checkbox' });
-      inp.checked = !!st.on;
-      inp.addEventListener('change', function () { control(d.id, { on: inp.checked }); });
-      return el('label', { class: 'switch' }, [inp, el('span', { class: 'slider' })]);
-    })() : null
+    p.switchCode ? toggle(d.id, st.on) : null
   ]));
   if (d.error) kids.push(el('div', { class: 'err', text: d.error }));
 
   var chips = [el('span', { class: 'chip' + (d.exposed ? ' hot' : ''), text: d.exposed ? 'in Google Home' : 'not exposed' })];
   ((d.google && d.google.traits) || []).forEach(function (t) { chips.push(el('span', { class: 'chip', text: t.split('.').pop() })); });
   kids.push(el('div', { class: 'chips' }, chips));
+  sliders(d.id, p, st, kelvin).forEach(function (x) { kids.push(x); });
 
-  if (p.bright || p.colour) {
-    var br = el('input', { type: 'range', min: 1, max: 100, value: st.brightness || 100 });
-    br.addEventListener('change', function () { control(d.id, { brightness: Number(br.value) }); });
-    kids.push(el('div', { class: 'ctrl' }, [el('label', { text: 'Brightness' }), br]));
-  }
-  if (p.colour) {
-    var hsv = st.color && st.color.spectrumHsv;
-    var col = el('input', { type: 'color', value: hsv ? hsvToHex(hsv.hue, hsv.saturation) : '#ff8800' });
-    col.addEventListener('change', function () { control(d.id, { hsv: hexToHsv(col.value) }); });
-    kids.push(el('div', { class: 'ctrl' }, [el('label', { text: 'Colour' }), el('div', {}, [col])]));
-  }
-  if (p.temp) {
-    var kv = (st.color && st.color.temperatureK) || Math.round((kelvin.minK + kelvin.maxK) / 2);
-    var kl = el('input', { type: 'range', class: 'kelvin', min: kelvin.minK, max: kelvin.maxK, step: 100, value: kv });
-    kl.addEventListener('change', function () { control(d.id, { kelvin: Number(kl.value) }); });
-    kids.push(el('div', { class: 'ctrl' }, [el('label', { text: 'White (K)' }), kl]));
-  }
+  (d.zones || []).forEach(function (z) {
+    var zk = [el('div', { class: 'dhead' }, [
+      el('div', { class: 'dname', style: 'font-size:15px', text: (d.name || '') + ' ' + z.label }),
+      toggle(z.id, z.state && z.state.on)
+    ])];
+    var zc = (z.google.traits || []).map(function (t) { return el('span', { class: 'chip', text: t.split('.').pop() }); });
+    zk.push(el('div', { class: 'chips' }, zc));
+    sliders(z.id, z.profile, z.state || {}, kelvin).forEach(function (x) { zk.push(x); });
+    kids.push(el('div', { class: 'device', style: 'margin-top:12px;background:var(--panel)' }, zk));
+  });
 
   var rows = (d.status || []).map(function (s) {
     return el('tr', {}, [el('td', { class: 'mono', text: s.code }), el('td', { class: 'mono', text: typeof s.value === 'string' ? s.value : JSON.stringify(s.value) })]);
@@ -363,11 +381,11 @@ $('saveBtn').addEventListener('click', function () {
     .catch(function (e) { toast(e.message, true); });
 });
 $('clearBtn').addEventListener('click', function () { S.editId = null; $('sceneName').value = ''; $('sceneCmds').value = ''; });
-$('reload').addEventListener('click', function () { load(); });
+$('reload').addEventListener('click', function () { load(true); });
 
-function load() {
+function load(fresh) {
   $('reload').disabled = true;
-  return api('/overview').then(function (d) {
+  return api('/overview' + (fresh ? '?fresh=1' : '')).then(function (d) {
     S.data = d; renderSetup(d); renderDevices(d); renderScenes(d);
   }).catch(function (e) {
     $('setup').innerHTML = ''; $('setup').appendChild(el('div', { class: 'err', text: e.message }));

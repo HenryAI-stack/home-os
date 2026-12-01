@@ -21,7 +21,7 @@ test('detects an RGB + tunable white light', () => {
   assert.equal(profile.switchCode, 'switch_led');
   assert.deepEqual(profile.bright, { code: 'bright_value_v2', min: 10, max: 1000 });
   assert.deepEqual(profile.temp, { code: 'temp_value_v2', min: 0, max: 1000 });
-  assert.deepEqual(profile.colour, { code: 'colour_data_v2', hMax: 360, sMax: 1000, vMax: 1000 });
+  assert.deepEqual(profile.colour, { code: 'colour_data_v2', format: 'json', hMax: 360, sMax: 1000, vMax: 1000 });
   assert.deepEqual(profile.modes, ['white', 'colour', 'scene', 'music']);
 });
 
