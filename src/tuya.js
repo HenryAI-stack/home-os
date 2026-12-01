@@ -19,7 +19,7 @@ const HINTS = {
   1004: 'Signature invalid: check TUYA_CLIENT_ID / TUYA_CLIENT_SECRET (Access ID / Access Secret of your Tuya cloud project).',
   1106: 'Permission denied: the device is not linked to this Tuya cloud project. Link your Tuya app account in the project (Devices → Link App Account) and check that TUYA_ENDPOINT matches the project data center.',
   2009: 'Clock/time issue while signing the request. Try again.',
-  28841002: 'Your Tuya IoT Core trial has expired. Extend it for free at platform.tuya.com → Cloud → your project → Service API → IoT Core → "Extend Trial Period".',
+  28841002: 'Your Tuya IoT Core trial has expired. Extend it for free at platform.tuya.com → Cloud → Cloud Services → IoT Core → View Details → "Extend Trial Period".',
   28841101: 'This Tuya cloud project is not authorized for the API. Subscribe to "IoT Core" and "Authorization Token Management" in the project (Service API tab).',
   28841105: 'This Tuya cloud project is not authorized for the API. Subscribe to "IoT Core" in the project (Service API tab).',
 };
