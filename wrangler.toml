@@ -22,7 +22,7 @@ TUYA_ENDPOINT = "https://openapi.tuyaeu.com"
 # Must match "Client ID" in Google Home Developer Console → Account linking.
 OAUTH_CLIENT_ID = "google-home"
 # Optional: your Google Home project ID — then only that project can link.
-GOOGLE_PROJECT_ID = ""
+GOOGLE_PROJECT_ID = "lsc-tablelamp"
 # Kelvin range of the lamp's white light (LSC Aurora: 2700–6500 K).
 COLOR_TEMP_MIN_K = "2700"
 COLOR_TEMP_MAX_K = "6500"
